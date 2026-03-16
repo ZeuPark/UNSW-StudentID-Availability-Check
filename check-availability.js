@@ -61,18 +61,33 @@ async function checkAvailability() {
 
     let clicked = false;
     try {
-      const elements = await page.$$('button, div[role="button"], a, [class*="card"], [class*="service"], [class*="option"], div[class*="item"]');
-      for (const element of elements) {
-        const text = await page.evaluate(el => el.textContent?.toLowerCase() || '', element);
-        if (text.includes('id card') || text.includes('id-card') || text.includes('student id')) {
-          await element.click();
-          clicked = true;
-          console.log('  Clicked on ID card appointments option');
-          break;
+      // Click specifically on "ID Card Appointments" - be very precise
+      clicked = await page.evaluate(() => {
+        const allElements = document.querySelectorAll('*');
+        for (const el of allElements) {
+          const text = el.textContent?.trim();
+          // Match exactly "ID Card Appointments" (not containing other text)
+          if (text === 'ID Card Appointments' || text === 'ID card appointments') {
+            el.click();
+            return true;
+          }
         }
+        // Fallback: find element that contains only "ID Card" text
+        for (const el of allElements) {
+          const text = el.textContent?.trim().toLowerCase();
+          if (text && text.includes('id card') && text.includes('appointment') && text.length < 30) {
+            el.click();
+            return true;
+          }
+        }
+        return false;
+      });
+
+      if (clicked) {
+        console.log('  Clicked on ID card appointments option');
       }
     } catch (e) {
-      console.log('  Could not find ID card option by text search');
+      console.log('  Could not find ID card option:', e.message);
     }
 
     if (!clicked) {
@@ -141,6 +156,13 @@ async function checkAvailability() {
       console.log('  ERROR: Still on service selection page. Continue button not clicked properly.');
       await browser.close();
       return { available: false, error: 'Failed to navigate past service selection' };
+    }
+
+    // Check if we accidentally selected the wrong service
+    if (pageText.includes('Law & Justice') || pageText.includes('Engineering') || pageText.includes('Arts, Design')) {
+      console.log('  ERROR: Wrong service selected! Not ID Card Appointments.');
+      await browser.close();
+      return { available: false, error: 'Wrong service selected' };
     }
 
     // The EXACT message shown when no slots are available
