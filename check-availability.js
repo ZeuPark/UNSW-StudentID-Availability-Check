@@ -88,32 +88,36 @@ async function checkAvailability() {
 
     let continueClicked = false;
     try {
-      // Try multiple approaches to find Continue button
-      const allElements = await page.$$('button, a, [role="button"], span, div');
-      for (const element of allElements) {
-        const text = await page.evaluate(el => el.textContent?.trim().toLowerCase() || '', element);
-        if (text === 'continue' || text === 'next' || text === 'proceed') {
-          await element.click();
-          continueClicked = true;
-          console.log('  Clicked Continue button');
-          break;
+      // The Continue button is an <input type="button" value="Continue">
+      continueClicked = await page.evaluate(() => {
+        // First try: input button with value="Continue"
+        const inputBtn = document.querySelector('input[type="button"][value="Continue"]');
+        if (inputBtn) {
+          inputBtn.click();
+          return true;
         }
-      }
 
-      // If not found, try clicking by evaluating in page context
-      if (!continueClicked) {
-        console.log('  Trying alternative method to find Continue...');
-        continueClicked = await page.evaluate(() => {
-          const elements = document.querySelectorAll('button, a, span, div');
-          for (const el of elements) {
-            if (el.textContent?.trim().toLowerCase() === 'continue') {
-              el.click();
-              return true;
-            }
+        // Second try: button with class containing "primary"
+        const primaryBtn = document.querySelector('.lavi-primary-button');
+        if (primaryBtn) {
+          primaryBtn.click();
+          return true;
+        }
+
+        // Third try: any element with Continue text
+        const allElements = document.querySelectorAll('button, input[type="button"], a');
+        for (const el of allElements) {
+          const text = el.value || el.textContent || '';
+          if (text.trim().toLowerCase() === 'continue') {
+            el.click();
+            return true;
           }
-          return false;
-        });
-        if (continueClicked) console.log('  Clicked Continue via alternative method');
+        }
+        return false;
+      });
+
+      if (continueClicked) {
+        console.log('  Clicked Continue button');
       }
     } catch (e) {
       console.log('  Error clicking continue:', e.message);
