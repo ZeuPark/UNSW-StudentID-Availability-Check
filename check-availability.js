@@ -105,45 +105,19 @@ async function checkAvailability() {
     // Check for available dates
     console.log('  Checking for available dates...');
 
-    const pageText = await page.evaluate(() => document.body.innerText.toLowerCase());
+    const pageText = await page.evaluate(() => document.body.innerText);
+    console.log('  Page text preview:', pageText.substring(0, 200));
 
-    // Check for signs of NO availability
-    const noAvailabilityIndicators = [
-      'no available',
-      'no appointments',
-      'fully booked',
-      'no slots',
-      'unavailable',
-      'no times available',
-      'no dates available',
-      'nothing available',
-    ];
+    // The EXACT message shown when no slots are available
+    const NO_SLOTS_MESSAGE = 'There are no timeslots available';
 
-    // Check for signs of availability (calendar, selectable dates, etc.)
-    const availabilityIndicators = [
-      'select a date',
-      'select a time',
-      'book now',
-      'choose a date',
-      'pick a time',
-      'click to select',
-    ];
-
-    const hasNoAvailability = noAvailabilityIndicators.some(indicator => pageText.includes(indicator));
-    const hasAvailability = availabilityIndicators.some(indicator => pageText.includes(indicator));
-
-    // Check for clickable date elements (calendar)
-    const dateElements = await page.$$('[class*="available"], [class*="selectable"], [class*="open"], button[class*="date"], [class*="slot"]:not([class*="unavailable"])');
-    const hasClickableDates = dateElements.length > 0;
-
-    console.log(`  No availability indicators: ${hasNoAvailability}`);
-    console.log(`  Availability indicators: ${hasAvailability}`);
-    console.log(`  Clickable date elements: ${hasClickableDates}`);
+    const hasNoTimeslots = pageText.includes(NO_SLOTS_MESSAGE);
+    console.log(`  "No timeslots" message found: ${hasNoTimeslots}`);
 
     await browser.close();
 
-    // Determine if slots are available
-    if ((hasAvailability || hasClickableDates) && !hasNoAvailability) {
+    // If the "no timeslots" message is NOT found, slots might be available!
+    if (!hasNoTimeslots && pageText.length > 100) {
       console.log('  >>> SLOTS MAY BE AVAILABLE! <<<');
       await sendDiscordNotification(
         `🎉 **UNSW ID Card 예약 가능!**\n\n` +
