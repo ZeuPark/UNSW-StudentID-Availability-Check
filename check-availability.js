@@ -81,32 +81,63 @@ async function checkAvailability() {
       return { available: false, error: 'Could not find ID card option' };
     }
 
-    await delay(3000);
+    await delay(2000);
 
     // Look for and click "Continue" button
     console.log('  Looking for Continue button...');
 
+    let continueClicked = false;
     try {
-      const continueButtons = await page.$$('button, a, [role="button"]');
-      for (const button of continueButtons) {
-        const text = await page.evaluate(el => el.textContent?.toLowerCase() || '', button);
-        if (text.includes('continue') || text.includes('next') || text.includes('proceed')) {
-          await button.click();
+      // Try multiple approaches to find Continue button
+      const allElements = await page.$$('button, a, [role="button"], span, div');
+      for (const element of allElements) {
+        const text = await page.evaluate(el => el.textContent?.trim().toLowerCase() || '', element);
+        if (text === 'continue' || text === 'next' || text === 'proceed') {
+          await element.click();
+          continueClicked = true;
           console.log('  Clicked Continue button');
           break;
         }
+      }
+
+      // If not found, try clicking by evaluating in page context
+      if (!continueClicked) {
+        console.log('  Trying alternative method to find Continue...');
+        continueClicked = await page.evaluate(() => {
+          const elements = document.querySelectorAll('button, a, span, div');
+          for (const el of elements) {
+            if (el.textContent?.trim().toLowerCase() === 'continue') {
+              el.click();
+              return true;
+            }
+          }
+          return false;
+        });
+        if (continueClicked) console.log('  Clicked Continue via alternative method');
       }
     } catch (e) {
       console.log('  Error clicking continue:', e.message);
     }
 
-    await delay(3000);
+    if (!continueClicked) {
+      console.log('  WARNING: Could not find Continue button!');
+    }
+
+    // Wait for page to load after clicking Continue
+    await delay(5000);
 
     // Check for available dates
     console.log('  Checking for available dates...');
 
     const pageText = await page.evaluate(() => document.body.innerText);
-    console.log('  Page text preview:', pageText.substring(0, 200));
+    console.log('  Page text preview:', pageText.substring(0, 300));
+
+    // Check if we're still on the service selection page (Continue didn't work)
+    if (pageText.includes('Select a service below')) {
+      console.log('  ERROR: Still on service selection page. Continue button not clicked properly.');
+      await browser.close();
+      return { available: false, error: 'Failed to navigate past service selection' };
+    }
 
     // The EXACT message shown when no slots are available
     const NO_SLOTS_MESSAGE = 'There are no timeslots available';
@@ -116,8 +147,11 @@ async function checkAvailability() {
 
     await browser.close();
 
-    // If the "no timeslots" message is NOT found, slots might be available!
-    if (!hasNoTimeslots && pageText.length > 100) {
+    // Only notify if we successfully navigated AND no "no timeslots" message found
+    if (hasNoTimeslots) {
+      console.log('  No slots available.');
+      return { available: false };
+    } else {
       console.log('  >>> SLOTS MAY BE AVAILABLE! <<<');
       await sendDiscordNotification(
         `🎉 **UNSW ID Card 예약 가능!**\n\n` +
@@ -125,9 +159,6 @@ async function checkAvailability() {
         `🔗 ${CONFIG.url}`
       );
       return { available: true };
-    } else {
-      console.log('  No slots available.');
-      return { available: false };
     }
 
   } catch (error) {
